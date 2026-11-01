@@ -120,6 +120,7 @@ services:
     environment:
       KAFKA_BOOTSTRAP: "kafka:9092"
       KAFKA_TOPIC: "lecturas-medidores"
+      PYTHONUNBUFFERED: "1"
     volumes:
       - ./generadores:/app/generadores:ro
       - ./datos:/app/datos:ro
