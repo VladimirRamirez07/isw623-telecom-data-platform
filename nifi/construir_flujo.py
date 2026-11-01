@@ -270,9 +270,10 @@ def main():
         "Client Service": mongocs,
         "Mongo Database Name": "telecom",
         "Mongo Collection Name": "averias",
+        "Results Per FlowFile": "100000",
     }, auto_term=["failure", "original"], scheduling=("TIMER_DRIVEN", "3600 sec"))
     s3mongo = create_proc(pg, "PutS3Object", ptypes, "PutS3 raw/mongo", 950, 300)
-    configure_proc(s3mongo, props=puts3_props("mongo", "averias_${now():format('HHmmss')}.json"),
+    configure_proc(s3mongo, props=puts3_props("mongo", "averias_${uuid}.json"),
                    auto_term=["success", "failure"])
     connect(pg, getm, s3mongo, ["success"])
     procesadores += [getm, s3mongo]
