@@ -102,7 +102,7 @@ Utilitarios (perfil tools): `lake-ls` (resumen del lake), `lake-peek` (ver un ob
 | Metabase | http://localhost:3000 | admin@telecom.cr / GrupoDiez2026! |
 
 Nota Airflow: la clave de admin se obtiene con
-`docker exec telecom-airflow cat /opt/airflow/simple_auth_manager_passwords.json.generated`
+`docker exec telecom-airflow cat /opt/airflow/standalone_admin_password.txt`
 o de los logs del contenedor. El pipeline tambien se opera por CLI sin necesidad de la interfaz.
 
 Conexion a PostgreSQL (desde pgAdmin o un cliente): host `postgres` (dentro de Docker) o `localhost`,
