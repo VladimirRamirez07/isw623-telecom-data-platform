@@ -389,6 +389,24 @@ services:
       - metabase
 
 
+  # -------------------- Respaldo y restauracion con checksum (bajo demanda) --------------------
+  # Uso: docker compose --profile setup run --rm backup
+  backup:
+    image: postgres:15
+    container_name: telecom-backup
+    profiles: ["setup"]
+    environment:
+      PGHOST: "postgres"
+      PGUSER: "${POSTGRES_USER}"
+      PGPASSWORD: "${POSTGRES_PASSWORD}"
+      PGDWDB: "telecom_dw"
+    volumes:
+      - ./seguridad:/seguridad
+    entrypoint: ["bash", "/seguridad/respaldo_y_restaurar.sh"]
+    depends_on:
+      - postgres
+
+
 volumes:
   pg_data:
   pgadmin_data:
