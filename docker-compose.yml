@@ -308,6 +308,26 @@ services:
       - minio
 
 
+  # -------------------- Construccion del cubo OLAP (bajo demanda) --------------------
+  # Uso: docker compose --profile setup run --rm cubo-build
+  cubo-build:
+    image: python:3.11-slim
+    container_name: telecom-cubo-build
+    profiles: ["setup"]
+    working_dir: /work
+    environment:
+      PGHOST: "postgres"
+      PGUSER: "${POSTGRES_USER}"
+      PGPASSWORD: "${POSTGRES_PASSWORD}"
+      PGDWDB: "telecom_dw"
+    volumes:
+      - ./cubo:/work
+    command: >
+      bash -c "pip install --no-cache-dir -r requirements.txt && python construir_cubo.py"
+    depends_on:
+      - postgres
+
+
 volumes:
   pg_data:
   pgadmin_data:
