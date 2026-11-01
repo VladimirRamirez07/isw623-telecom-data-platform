@@ -370,6 +370,25 @@ services:
       - postgres
 
 
+  # -------------------- Configuracion del dashboard de Metabase (bajo demanda) --------------------
+  # Uso: docker compose --profile setup run --rm metabase-setup
+  metabase-setup:
+    image: python:3.11-slim
+    container_name: telecom-metabase-setup
+    profiles: ["setup"]
+    working_dir: /work
+    environment:
+      MB_URL: "http://metabase:3000"
+      PGUSER: "${POSTGRES_USER}"
+      PGPASSWORD: "${POSTGRES_PASSWORD}"
+    volumes:
+      - ./metabase:/work
+    command: >
+      bash -c "pip install --no-cache-dir -r requirements.txt && python configurar_metabase.py"
+    depends_on:
+      - metabase
+
+
 volumes:
   pg_data:
   pgadmin_data:
