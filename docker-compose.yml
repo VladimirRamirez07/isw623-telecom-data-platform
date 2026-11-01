@@ -112,6 +112,26 @@ services:
     volumes:
       - minio_data:/data
 
+  # -------------------- Productor de streaming --------------------
+  producer:
+    image: python:3.11-slim
+    container_name: telecom-producer
+    working_dir: /app
+    environment:
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      KAFKA_TOPIC: "lecturas-medidores"
+    volumes:
+      - ./generadores:/app/generadores:ro
+      - ./datos:/app/datos:ro
+    command: >
+      bash -c "pip install --no-cache-dir -r generadores/requirements.txt &&
+               echo 'Esperando a Kafka...' && sleep 20 &&
+               python generadores/producer_lecturas.py --rate 20"
+    depends_on:
+      - kafka
+    restart: on-failure
+
+
 volumes:
   pg_data:
   pgadmin_data:
