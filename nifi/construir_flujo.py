@@ -2,8 +2,11 @@
 Construye el flujo de ingesta en Apache NiFi via su API REST (reproducible).
 Convencion de rutas en la zona raw de MinIO:  <fuente>/<fecha>/<archivo>
 
-Parte 1 (este script, incremental): fuente de ARCHIVO (CSV) -> raw/archivo/<fecha>/
-Las fuentes relacional, Mongo y streaming se agregan sobre este mismo esqueleto.
+Fuentes:
+  - archivo    : ListFile -> FetchFile -> PutS3 (raw/archivo/)
+  - relacional : QueryDatabaseTableRecord (incremental) x5 tablas -> PutS3 (raw/postgres/)
+  - mongo      : GetMongo -> PutS3 (raw/mongo/)
+  - streaming  : ConsumeKafka_2_6 -> MergeContent (micro-lotes) -> PutS3 (raw/streaming/)
 """
 import time
 import requests
@@ -14,7 +17,6 @@ PG_NAME = "Ingesta Telecom"
 S = requests.Session()
 S.headers.update({"Content-Type": "application/json"})
 
-# Credenciales/endpoint de MinIO (coinciden con el compose)
 MINIO = {
     "endpoint": "http://minio:9000",
     "access": "minioadmin",
@@ -24,11 +26,22 @@ MINIO = {
 }
 
 
+def puts3_props(prefijo, nombre):
+    return {
+        "Bucket": MINIO["bucket"],
+        "Object Key": "%s/${now():format('yyyy-MM-dd')}/%s" % (prefijo, nombre),
+        "Region": MINIO["region"],
+        "Access Key ID": MINIO["access"],
+        "Secret Access Key": MINIO["secret"],
+        "Endpoint Override URL": MINIO["endpoint"],
+        "Use Path Style Access": "true",
+    }
+
+
 def wait_nifi():
     for _ in range(60):
         try:
-            r = S.get(BASE + "/flow/current-user", timeout=5)
-            if r.ok:
+            if S.get(BASE + "/flow/current-user", timeout=5).ok:
                 print("NiFi disponible.")
                 return
         except Exception:
@@ -42,16 +55,15 @@ def root_pg():
     return S.get(BASE + "/flow/process-groups/root").json()["processGroupFlow"]["id"]
 
 
-def proc_types():
-    return S.get(BASE + "/flow/processor-types").json()["processorTypes"]
+def list_types(endpoint, key):
+    return S.get(BASE + endpoint).json()[key]
 
 
 def find_type(types, suffix):
     cands = [t for t in types if t["type"].split(".")[-1] == suffix]
     if not cands:
-        raise SystemExit("Tipo de procesador no encontrado: " + suffix)
-    t = cands[0]
-    return t["type"], t["bundle"]
+        raise SystemExit("Tipo no encontrado: " + suffix)
+    return cands[0]["type"], cands[0]["bundle"]
 
 
 def teardown(parent, name):
@@ -67,63 +79,98 @@ def teardown(parent, name):
         for cs in css:
             S.put(f"{BASE}/controller-services/{cs['id']}/run-status",
                   json={"revision": cs["revision"], "state": "DISABLED"})
-        time.sleep(2)
-        for attempt in range(5):
+        time.sleep(3)
+        for _ in range(6):
             cur = S.get(f"{BASE}/process-groups/{pid}").json()
-            v = cur["revision"]["version"]
-            r = S.delete(f"{BASE}/process-groups/{pid}?version={v}&clientId={CLIENT}")
+            r = S.delete(f"{BASE}/process-groups/{pid}?version={cur['revision']['version']}&clientId={CLIENT}")
             if r.ok:
                 print("PG previo eliminado.")
                 return
-            print("reintentando borrado...", r.status_code)
             time.sleep(2)
-        print("Advertencia: no se pudo borrar el PG previo:", r.text[:200])
+        print("Advertencia: no se borro el PG previo:", r.text[:150])
 
 
-def create_pg(parent, name, x, y):
+def create_pg(parent, name):
     body = {"revision": {"version": 0, "clientId": CLIENT},
-            "component": {"name": name, "position": {"x": x, "y": y}}}
+            "component": {"name": name, "position": {"x": 200, "y": 80}}}
     r = S.post(f"{BASE}/process-groups/{parent}/process-groups", json=body)
     r.raise_for_status()
     return r.json()["id"]
 
 
-def create_proc(pg, suffix, types, name, x, y):
-    ptype, bundle = find_type(types, suffix)
+def create_proc(pg, suffix, ptypes, name, x, y):
+    ptype, bundle = find_type(ptypes, suffix)
     body = {"revision": {"version": 0, "clientId": CLIENT},
-            "component": {"type": ptype, "bundle": bundle, "name": name,
-                          "position": {"x": x, "y": y}}}
+            "component": {"type": ptype, "bundle": bundle, "name": name, "position": {"x": x, "y": y}}}
     r = S.post(f"{BASE}/process-groups/{pg}/processors", json=body)
     r.raise_for_status()
     return r.json()["id"]
 
 
+def _resolver(descriptors):
+    res = {}
+    for name, d in descriptors.items():
+        res[name] = name
+        res[d.get("displayName", name)] = name
+    return res
+
+
 def configure_proc(pid, props=None, auto_term=None, scheduling=None):
     cur = S.get(f"{BASE}/processors/{pid}").json()
-    desc = cur["component"]["config"]["descriptors"]
-    # mapa displayName/name -> name real
-    resolver = {}
-    for name, d in desc.items():
-        resolver[name] = name
-        resolver[d.get("displayName", name)] = name
+    res = _resolver(cur["component"]["config"]["descriptors"])
     config = {}
     if props:
-        resolved = {}
+        rp = {}
         for k, v in props.items():
-            if k in resolver:
-                resolved[resolver[k]] = v
+            if k in res:
+                rp[res[k]] = v
             else:
-                print("   (!) propiedad no encontrada en", cur["component"]["name"], "->", k)
-        config["properties"] = resolved
+                print("   (!) prop no encontrada en", cur["component"]["name"], "->", k)
+        config["properties"] = rp
     if auto_term is not None:
         config["autoTerminatedRelationships"] = auto_term
     if scheduling:
         config["schedulingStrategy"] = scheduling[0]
         config["schedulingPeriod"] = scheduling[1]
-    body = {"revision": cur["revision"],
-            "component": {"id": pid, "config": config}}
-    r = S.put(f"{BASE}/processors/{pid}", json=body)
+    S.put(f"{BASE}/processors/{pid}",
+          json={"revision": cur["revision"], "component": {"id": pid, "config": config}}).raise_for_status()
+
+
+def create_cs(pg, suffix, cstypes, name):
+    ctype, bundle = find_type(cstypes, suffix)
+    body = {"revision": {"version": 0, "clientId": CLIENT},
+            "component": {"type": ctype, "bundle": bundle, "name": name}}
+    r = S.post(f"{BASE}/process-groups/{pg}/controller-services", json=body)
     r.raise_for_status()
+    return r.json()["id"]
+
+
+def configure_cs(cid, props):
+    cur = S.get(f"{BASE}/controller-services/{cid}").json()
+    res = _resolver(cur["component"]["descriptors"])
+    rp = {}
+    for k, v in props.items():
+        if k in res:
+            rp[res[k]] = v
+        else:
+            print("   (!) prop CS no encontrada ->", k)
+    S.put(f"{BASE}/controller-services/{cid}",
+          json={"revision": cur["revision"], "component": {"id": cid, "properties": rp}}).raise_for_status()
+
+
+def enable_cs(cid):
+    cur = S.get(f"{BASE}/controller-services/{cid}").json()
+    S.put(f"{BASE}/controller-services/{cid}/run-status",
+          json={"revision": cur["revision"], "state": "ENABLED"})
+
+
+def wait_cs_enabled(cid):
+    for _ in range(40):
+        st = S.get(f"{BASE}/controller-services/{cid}").json()["component"]["state"]
+        if st == "ENABLED":
+            return
+        time.sleep(1)
+    print("   (!) CS no llego a ENABLED:", cid, st)
 
 
 def connect(pg, src, dst, rels):
@@ -131,56 +178,121 @@ def connect(pg, src, dst, rels):
             "component": {"source": {"id": src, "groupId": pg, "type": "PROCESSOR"},
                           "destination": {"id": dst, "groupId": pg, "type": "PROCESSOR"},
                           "selectedRelationships": rels}}
-    r = S.post(f"{BASE}/process-groups/{pg}/connections", json=body)
-    r.raise_for_status()
+    S.post(f"{BASE}/process-groups/{pg}/connections", json=body).raise_for_status()
 
 
 def start_proc(pid):
     cur = S.get(f"{BASE}/processors/{pid}").json()
     S.put(f"{BASE}/processors/{pid}/run-status",
-          json={"revision": cur["revision"], "state": "RUNNING",
-                "disconnectedNodeAcknowledged": False})
+          json={"revision": cur["revision"], "state": "RUNNING", "disconnectedNodeAcknowledged": False})
 
 
 def main():
     wait_nifi()
     root = root_pg()
-    types = proc_types()
+    ptypes = list_types("/flow/processor-types", "processorTypes")
+    cstypes = list_types("/flow/controller-service-types", "controllerServiceTypes")
     teardown(root, PG_NAME)
-    pg = create_pg(root, PG_NAME, 300, 100)
+    pg = create_pg(root, PG_NAME)
     print("PG creado:", pg)
 
-    # ---------------- Fuente ARCHIVO: ListFile -> FetchFile -> PutS3Object ----------------
-    listf = create_proc(pg, "ListFile", types, "ListFile (CSV)", 100, 100)
-    configure_proc(listf, props={
-        "Input Directory": "/opt/nifi/datos/origen",
-        "File Filter": "(clima_diario|tarifas_vigentes)\\.csv",
-    }, scheduling=("TIMER_DRIVEN", "30 sec"))
-    print("ListFile ok")
+    # ---------- Controller services ----------
+    dbcp = create_cs(pg, "DBCPConnectionPool", cstypes, "Postgres DBCP")
+    configure_cs(dbcp, {
+        "Database Connection URL": "jdbc:postgresql://postgres:5432/telecom_origen",
+        "Database Driver Class Name": "org.postgresql.Driver",
+        "Database Driver Location(s)": "/opt/nifi/drivers/postgresql-42.7.4.jar",
+        "Database User": "telecom",
+        "Password": "telecom123",
+    })
+    jsonw = create_cs(pg, "JsonRecordSetWriter", cstypes, "JSON Writer")
+    mongocs = create_cs(pg, "MongoDBControllerService", cstypes, "Mongo Client")
+    configure_cs(mongocs, {"Mongo URI": "mongodb://admin:admin123@mongo:27017/?authSource=admin"})
+    for cid in (dbcp, jsonw, mongocs):
+        enable_cs(cid)
+    for cid in (dbcp, jsonw, mongocs):
+        wait_cs_enabled(cid)
+    print("Controller services habilitados.")
 
-    fetch = create_proc(pg, "FetchFile", types, "FetchFile (CSV)", 100, 300)
+    procesadores = []
+
+    # ---------- ARCHIVO ----------
+    listf = create_proc(pg, "ListFile", ptypes, "ListFile CSV", 0, 0)
+    configure_proc(listf, props={"Input Directory": "/opt/nifi/datos/origen",
+                                 "File Filter": "(clima_diario|tarifas_vigentes)\\.csv"},
+                   scheduling=("TIMER_DRIVEN", "30 sec"))
+    fetch = create_proc(pg, "FetchFile", ptypes, "FetchFile CSV", 0, 200)
     configure_proc(fetch, auto_term=["not.found", "permission.denied", "failure"])
-    print("FetchFile ok")
-
-    puts3 = create_proc(pg, "PutS3Object", types, "PutS3 raw/archivo", 100, 500)
-    configure_proc(puts3, props={
-        "Bucket": MINIO["bucket"],
-        "Object Key": "archivo/${now():format('yyyy-MM-dd')}/${filename}",
-        "Region": MINIO["region"],
-        "Access Key ID": MINIO["access"],
-        "Secret Access Key": MINIO["secret"],
-        "Endpoint Override URL": MINIO["endpoint"],
-        "Use Path Style Access": "true",
-    }, auto_term=["success", "failure"])
-    print("PutS3Object ok")
-
+    s3arch = create_proc(pg, "PutS3Object", ptypes, "PutS3 raw/archivo", 0, 400)
+    configure_proc(s3arch, props=puts3_props("archivo", "${filename}"), auto_term=["success", "failure"])
     connect(pg, listf, fetch, ["success"])
-    connect(pg, fetch, puts3, ["success"])
-    print("Conexiones creadas")
+    connect(pg, fetch, s3arch, ["success"])
+    procesadores += [listf, fetch, s3arch]
+    print("Fuente archivo lista.")
 
-    for p in (listf, fetch, puts3):
+    # ---------- RELACIONAL (incremental) ----------
+    s3pg = create_proc(pg, "PutS3Object", ptypes, "PutS3 raw/postgres", 650, 300)
+    configure_proc(s3pg, props=puts3_props("postgres", "${tablename}_${now():format('HHmmss')}.json"),
+                   auto_term=["success", "failure"])
+    tablas = {"factura": "fecha_registro", "cliente": "id_cliente", "zona": "id_zona",
+              "tarifa": "id_tarifa", "medidor": "id_medidor"}
+    y = 0
+    for tabla, maxcol in tablas.items():
+        q = create_proc(pg, "QueryDatabaseTableRecord", ptypes, "QDT " + tabla, 400, y)
+        configure_proc(q, props={
+            "Database Connection Pooling Service": dbcp,
+            "Record Writer": jsonw,
+            "Table Name": tabla,
+            "Maximum-value Columns": maxcol,
+        }, scheduling=("TIMER_DRIVEN", "60 sec"))
+        connect(pg, q, s3pg, ["success"])
+        procesadores.append(q)
+        y += 130
+    procesadores.append(s3pg)
+    print("Fuente relacional (incremental) lista.")
+
+    # ---------- MONGO ----------
+    getm = create_proc(pg, "GetMongo", ptypes, "GetMongo averias", 950, 0)
+    configure_proc(getm, props={
+        "Client Service": mongocs,
+        "Mongo Database Name": "telecom",
+        "Mongo Collection Name": "averias",
+    }, auto_term=["failure"], scheduling=("TIMER_DRIVEN", "3600 sec"))
+    s3mongo = create_proc(pg, "PutS3Object", ptypes, "PutS3 raw/mongo", 950, 300)
+    configure_proc(s3mongo, props=puts3_props("mongo", "averias_${now():format('HHmmss')}.json"),
+                   auto_term=["success", "failure"])
+    connect(pg, getm, s3mongo, ["success"])
+    procesadores += [getm, s3mongo]
+    print("Fuente mongo lista.")
+
+    # ---------- STREAMING ----------
+    consume = create_proc(pg, "ConsumeKafka_2_6", ptypes, "ConsumeKafka lecturas", 1300, 0)
+    configure_proc(consume, props={
+        "Kafka Brokers": "kafka:9092",
+        "Topic Name(s)": "lecturas-medidores",
+        "Group ID": "nifi-ingesta",
+        "Offset Reset": "earliest",
+    })
+    merge = create_proc(pg, "MergeContent", ptypes, "MergeContent micro-lotes", 1300, 230)
+    configure_proc(merge, props={
+        "Minimum Number of Entries": "50",
+        "Maximum Number of Entries": "500",
+        "Max Bin Age": "60 sec",
+        "Delimiter Strategy": "Text",
+        "Demarcator": "\n",
+    }, auto_term=["original", "failure"])
+    s3str = create_proc(pg, "PutS3Object", ptypes, "PutS3 raw/streaming", 1300, 480)
+    configure_proc(s3str, props=puts3_props("streaming", "lecturas_${now():format('HHmmssSSS')}.json"),
+                   auto_term=["success", "failure"])
+    connect(pg, consume, merge, ["success"])
+    connect(pg, merge, s3str, ["merged"])
+    procesadores += [consume, merge, s3str]
+    print("Fuente streaming lista.")
+
+    # ---------- Iniciar ----------
+    for p in procesadores:
         start_proc(p)
-    print("Procesadores iniciados. Flujo ARCHIVO -> raw/archivo/ activo.")
+    print("Todos los procesadores iniciados. Flujo de ingesta completo activo.")
 
 
 if __name__ == "__main__":
