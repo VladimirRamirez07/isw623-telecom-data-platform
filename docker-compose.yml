@@ -189,6 +189,24 @@ services:
       - nifi
 
 
+  # -------------------- Inspeccionar el data lake (bajo demanda) --------------------
+  # Uso: docker compose --profile tools run --rm lake-ls
+  lake-ls:
+    image: python:3.11-slim
+    container_name: telecom-lake-ls
+    profiles: ["tools"]
+    environment:
+      MINIO_ENDPOINT: "minio:9000"
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - ./scripts:/scripts:ro
+    command: >
+      bash -c "pip install --no-cache-dir minio && python /scripts/listar_lake.py"
+    depends_on:
+      - minio
+
+
 volumes:
   pg_data:
   pgadmin_data:
