@@ -1,0 +1,22 @@
+# Datos generados y zonas del lake (no se versionan)
+datos/
+*.parquet
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+
+# Variables de entorno y secretos
+.env
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log
