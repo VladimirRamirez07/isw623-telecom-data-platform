@@ -207,6 +207,21 @@ services:
       - minio
 
 
+  # -------------------- Diagnostico del flujo NiFi (bajo demanda) --------------------
+  # Uso: docker compose --profile setup run --rm nifi-diag
+  nifi-diag:
+    image: python:3.11-slim
+    container_name: telecom-nifi-diag
+    profiles: ["setup"]
+    working_dir: /work
+    volumes:
+      - ./nifi:/work
+    command: >
+      bash -c "pip install --no-cache-dir -r requirements.txt && python diagnostico.py"
+    depends_on:
+      - nifi
+
+
 volumes:
   pg_data:
   pgadmin_data:
