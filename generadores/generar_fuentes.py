@@ -252,6 +252,34 @@ def generar():
             })
         dia += timedelta(days=1)
 
+    # ---------------- Inyeccion controlada de datos sucios (para la capa de calidad) ----------------
+    sucios = {"factura": 0, "cliente": 0, "averia": 0, "clima": 0}
+    # Facturas: ~1.5% con defectos (consumo negativo, monto cero, periodo invalido)
+    n_fact = max(3, int(len(facturas) * 0.015))
+    for i, fa in enumerate(random.sample(facturas, n_fact)):
+        d = i % 3
+        if d == 0:
+            fa["consumo_kwh"] = -abs(fa["consumo_kwh"])
+        elif d == 1:
+            fa["monto"] = 0.0
+        else:
+            fa["periodo"] = fa["periodo"][:5] + "13"   # mes invalido
+        sucios["factura"] += 1
+    # Clientes: ~1% con numero_servicio malformado (no cumple patron NIS)
+    for c in random.sample(clientes, max(2, int(len(clientes) * 0.01))):
+        c["numero_servicio"] = "SINID%05d" % c["id_cliente"]
+        sucios["cliente"] += 1
+    # Averias: ~10 con fechas incoherentes (resolucion antes del reporte)
+    candidatas = [a for a in averias if a["fecha_resolucion"]]
+    for a in random.sample(candidatas, min(10, len(candidatas))):
+        a["fecha_reporte"], a["fecha_resolucion"] = a["fecha_resolucion"], a["fecha_reporte"]
+        sucios["averia"] += 1
+    # Clima: ~6 con temperatura absurda
+    for row in random.sample(clima, min(6, len(clima))):
+        row["temperatura_media"] = 999.9
+        sucios["clima"] += 1
+    print("Datos sucios inyectados:", sucios)
+
     # ============================================================
     # Escritura de archivos
     # ============================================================
