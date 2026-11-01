@@ -135,20 +135,18 @@ services:
 
   # -------------------- Inicializacion de buckets del data lake --------------------
   createbuckets:
-    image: minio/mc:latest
+    image: python:3.11-slim
     container_name: telecom-createbuckets
     depends_on:
       - minio
-    entrypoint: >
-      /bin/sh -c "
-      until mc alias set local http://minio:9000 ${MINIO_ROOT_USER} ${MINIO_ROOT_PASSWORD}; do echo 'esperando a minio...'; sleep 2; done;
-      mc mb -p local/raw;
-      mc mb -p local/curated;
-      mc mb -p local/rejected;
-      echo '--- buckets ---';
-      mc ls local;
-      exit 0;
-      "
+    environment:
+      MINIO_ENDPOINT: "minio:9000"
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - ./docker/minio-init:/init:ro
+    command: >
+      bash -c "pip install --no-cache-dir minio && python /init/crear_buckets.py"
 
   # -------------------- Ingesta (Apache NiFi) --------------------
   nifi:
