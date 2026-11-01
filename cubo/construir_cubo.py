@@ -9,6 +9,7 @@ PGHOST = os.environ.get("PGHOST", "postgres")
 PGUSER = os.environ.get("PGUSER", "telecom")
 PGPASS = os.environ.get("PGPASSWORD", "telecom123")
 PGDW = os.environ.get("PGDWDB", "telecom_dw")
+SQL_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def conectar():
@@ -17,7 +18,7 @@ def conectar():
 
 def construir():
     con = conectar()
-    with con.cursor() as cur, open("cubo.sql", encoding="utf-8") as f:
+    with con.cursor() as cur, open(os.path.join(SQL_DIR, "cubo.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
     con.commit()
     with con.cursor() as cur:

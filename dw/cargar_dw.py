@@ -263,9 +263,18 @@ def refrescar_cubo():
     print("refrescar_cubo: pendiente (se implementa con el cubo OLAP en el Hito 3).")
 
 
-def main():
+def preparar():
     crear_base()
     crear_esquema()
+
+
+def validar_estricto():
+    if not validar():
+        raise ValueError("Validacion de cuadre fallida")
+
+
+def main():
+    preparar()
     cargar_dimensiones()
     cargar_hechos()
     validar()
