@@ -257,7 +257,7 @@ def main():
         "Client Service": mongocs,
         "Mongo Database Name": "telecom",
         "Mongo Collection Name": "averias",
-    }, auto_term=["failure"], scheduling=("TIMER_DRIVEN", "3600 sec"))
+    }, auto_term=["failure", "original"], scheduling=("TIMER_DRIVEN", "3600 sec"))
     s3mongo = create_proc(pg, "PutS3Object", ptypes, "PutS3 raw/mongo", 950, 300)
     configure_proc(s3mongo, props=puts3_props("mongo", "averias_${now():format('HHmmss')}.json"),
                    auto_term=["success", "failure"])
@@ -275,9 +275,9 @@ def main():
     })
     merge = create_proc(pg, "MergeContent", ptypes, "MergeContent micro-lotes", 1300, 230)
     configure_proc(merge, props={
-        "Minimum Number of Entries": "50",
-        "Maximum Number of Entries": "500",
-        "Max Bin Age": "60 sec",
+        "Minimum Number of Entries": "200",
+        "Maximum Number of Entries": "1000",
+        "Max Bin Age": "120 sec",
         "Delimiter Strategy": "Text",
         "Demarcator": "\n",
     }, auto_term=["original", "failure"])
