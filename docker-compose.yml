@@ -434,6 +434,18 @@ services:
       - minio
 
 
+  # -------------------- Generador de datos (bajo demanda, correr PRIMERO) --------------------
+  # Uso: docker compose --profile setup run --rm generar
+  generar:
+    image: python:3.11-slim
+    container_name: telecom-generar
+    profiles: ["setup"]
+    working_dir: /proyecto/generadores
+    volumes:
+      - ./:/proyecto
+    command: ["python", "generar_fuentes.py"]
+
+
 volumes:
   pg_data:
   pgadmin_data:
