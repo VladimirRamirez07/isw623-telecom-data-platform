@@ -264,6 +264,25 @@ services:
       - minio
 
 
+  # -------------------- Capa de calidad (bajo demanda) --------------------
+  # Uso: docker compose --profile setup run --rm calidad
+  calidad:
+    image: python:3.11-slim
+    container_name: telecom-calidad
+    profiles: ["setup"]
+    working_dir: /work
+    environment:
+      MINIO_ENDPOINT: "minio:9000"
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - ./calidad:/work
+    command: >
+      bash -c "pip install --no-cache-dir -r requirements.txt && python calidad.py"
+    depends_on:
+      - minio
+
+
 volumes:
   pg_data:
   pgadmin_data:
