@@ -1,0 +1,4 @@
+psycopg2-binary==2.9.9
+pymongo==4.8.0
+minio==7.2.20
+kafka-python==2.0.2

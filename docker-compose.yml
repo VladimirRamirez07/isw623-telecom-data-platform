@@ -407,6 +407,33 @@ services:
       - postgres
 
 
+  # -------------------- Mediciones propias de SGBD (bajo demanda) --------------------
+  # Uso: docker compose --profile tools run --rm medir-sgbd
+  medir-sgbd:
+    image: python:3.11-slim
+    container_name: telecom-medir-sgbd
+    profiles: ["tools"]
+    working_dir: /work
+    environment:
+      PGUSER: "${POSTGRES_USER}"
+      PGPASSWORD: "${POSTGRES_PASSWORD}"
+      MONGO_USER: "${MONGO_USER}"
+      MONGO_PASSWORD: "${MONGO_PASSWORD}"
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}"
+      OUT: "/docs/mediciones_sgbd.md"
+    volumes:
+      - ./seleccion_sgbd:/work
+      - ./docs:/docs
+    command: >
+      bash -c "pip install --no-cache-dir -r requirements.txt && python medir_sgbd.py"
+    depends_on:
+      - postgres
+      - mongo
+      - kafka
+      - minio
+
+
 volumes:
   pg_data:
   pgadmin_data:
