@@ -1,0 +1,41 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Arquitectura" id="arch">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="tit" value="Plataforma de datos - Grupo 10 ISW-623 (Empresa de telecomunicaciones)" style="text;html=1;fontStyle=1;fontSize=14;align=left;" vertex="1" parent="1"><mxGeometry x="40" y="10" width="900" height="30" as="geometry"/></mxCell>
+        <mxCell id="src" value="FUENTES" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;verticalAlign=top;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="40" y="70" width="180" height="330" as="geometry"/></mxCell>
+        <mxCell id="pg" value="PostgreSQL&#10;(clientes, medidores,&#10;tarifas, facturas)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="60" y="100" width="140" height="50" as="geometry"/></mxCell>
+        <mxCell id="mo" value="MongoDB&#10;(averias / incidencias)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="60" y="165" width="140" height="45" as="geometry"/></mxCell>
+        <mxCell id="csv" value="CSV&#10;(clima, tarifas vigentes)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="60" y="225" width="140" height="45" as="geometry"/></mxCell>
+        <mxCell id="prod" value="Productor&#10;(lecturas medidores)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="60" y="285" width="140" height="40" as="geometry"/></mxCell>
+        <mxCell id="kafka" value="Apache Kafka&#10;(streaming)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="60" y="340" width="140" height="45" as="geometry"/></mxCell>
+        <mxCell id="nifi" value="Apache NiFi&#10;(ingesta,&#10;incremental,&#10;micro-lotes)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="270" y="180" width="130" height="110" as="geometry"/></mxCell>
+        <mxCell id="lake" value="Data lake - MinIO (S3)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;verticalAlign=top;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="440" y="70" width="180" height="330" as="geometry"/></mxCell>
+        <mxCell id="raw" value="raw&#10;(por fuente y fecha)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="460" y="110" width="140" height="50" as="geometry"/></mxCell>
+        <mxCell id="cur" value="curated&#10;(Parquet particionado)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="460" y="200" width="140" height="50" as="geometry"/></mxCell>
+        <mxCell id="rej" value="rejected&#10;(con motivo)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="460" y="300" width="140" height="50" as="geometry"/></mxCell>
+        <mxCell id="cal" value="Calidad&#10;(9 reglas:&#10;rechazar / marcar&#10;/ corregir)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="660" y="180" width="130" height="110" as="geometry"/></mxCell>
+        <mxCell id="dw" value="Data Warehouse&#10;PostgreSQL&#10;(esquema estrella)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="840" y="180" width="140" height="90" as="geometry"/></mxCell>
+        <mxCell id="cubo" value="Cubo OLAP&#10;(CUBE/ROLLUP,&#10;vistas materializadas)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="1020" y="180" width="140" height="90" as="geometry"/></mxCell>
+        <mxCell id="mb" value="Metabase&#10;(dashboard,&#10;hoja de decisiones)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="1200" y="180" width="140" height="90" as="geometry"/></mxCell>
+        <mxCell id="af" value="Apache Airflow (orquestacion del pipeline del DW)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;" vertex="1" parent="1"><mxGeometry x="840" y="90" width="500" height="40" as="geometry"/></mxCell>
+        <mxCell id="e1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;" edge="1" parent="1" source="pg" target="nifi"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;" edge="1" parent="1" source="mo" target="nifi"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;" edge="1" parent="1" source="csv" target="nifi"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;" edge="1" parent="1" source="prod" target="kafka"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;" edge="1" parent="1" source="kafka" target="nifi"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;" edge="1" parent="1" source="nifi" target="raw"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;" edge="1" parent="1" source="raw" target="cal"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;" edge="1" parent="1" source="cal" target="cur"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;" edge="1" parent="1" source="cal" target="rej"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e10" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;" edge="1" parent="1" source="cur" target="dw"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e11" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;" edge="1" parent="1" source="dw" target="cubo"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e12" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;" edge="1" parent="1" source="cubo" target="mb"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e13" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;dashed=1;" edge="1" parent="1" source="af" target="dw"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e14" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#000000;dashed=1;" edge="1" parent="1" source="af" target="cubo"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
