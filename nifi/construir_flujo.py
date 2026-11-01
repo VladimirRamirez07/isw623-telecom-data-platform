@@ -66,11 +66,22 @@ def find_type(types, suffix):
     return cands[0]["type"], cands[0]["bundle"]
 
 
+def _empty_connections(pid):
+    r = S.post(f"{BASE}/process-groups/{pid}/empty-all-connections-requests")
+    if not r.ok:
+        return
+    req = r.json()["dropRequest"]["id"]
+    for _ in range(30):
+        dr = S.get(f"{BASE}/process-groups/{pid}/empty-all-connections-requests/{req}").json()["dropRequest"]
+        if dr.get("finished"):
+            break
+        time.sleep(1)
+
+
 def teardown(parent, name):
     groups = S.get(f"{BASE}/process-groups/{parent}/process-groups").json()["processGroups"]
-    for pg in groups:
-        if pg["component"]["name"] != name:
-            continue
+    objetivo = [pg for pg in groups if pg["component"]["name"] == name]
+    for pg in objetivo:
         pid = pg["id"]
         print("Eliminando PG previo:", pid)
         S.put(f"{BASE}/flow/process-groups/{pid}", json={"id": pid, "state": "STOPPED"})
@@ -79,15 +90,17 @@ def teardown(parent, name):
         for cs in css:
             S.put(f"{BASE}/controller-services/{cs['id']}/run-status",
                   json={"revision": cs["revision"], "state": "DISABLED"})
-        time.sleep(3)
+        time.sleep(2)
+        _empty_connections(pid)
+        ok = False
         for _ in range(6):
             cur = S.get(f"{BASE}/process-groups/{pid}").json()
             r = S.delete(f"{BASE}/process-groups/{pid}?version={cur['revision']['version']}&clientId={CLIENT}")
             if r.ok:
-                print("PG previo eliminado.")
-                return
+                ok = True
+                break
             time.sleep(2)
-        print("Advertencia: no se borro el PG previo:", r.text[:150])
+        print("  " + ("borrado" if ok else "NO se pudo borrar: " + r.text[:120]))
 
 
 def create_pg(parent, name):
