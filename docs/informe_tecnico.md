@@ -135,7 +135,17 @@ Detalle en docs/seleccion_sgbd.md y docs/mediciones_sgbd.md.
 
 Detalle en seguridad/clasificacion_y_normativa.md.
 
-## 11. Decisiones del dashboard
+## 11. Tableros de decision
+
+El analisis se publica en Metabase en tres tableros, con 17 graficos y filtros de zona y anio,
+construidos por API de forma reproducible (metabase/configurar_metabase.py):
+
+- Tablero de decisiones: consumo y averias por zona (zonas con perdidas), picos de demanda por hora,
+  top de clientes por consumo (consumo atipico), tendencia de consumo mensual y monto por segmento.
+- Tablero de operaciones y demanda: demanda maxima por zona, averias por mes, kWh total y lecturas
+  anomalas por zona, y potencia promedio y maxima por hora.
+- Tablero de clientes y facturacion: monto por zona y por tarifa, consumo promedio por segmento,
+  clientes por segmento, ingreso mensual y precio por kWh de cada tarifa.
 
 Hallazgos principales (ver docs/hoja_de_decisiones.md):
 - Aguas Zarcas (93 averias) y Venecia (91) concentran el 53.6 por ciento de las averias: priorizar
@@ -143,12 +153,28 @@ Hallazgos principales (ver docs/hoja_de_decisiones.md):
 - El segmento Industrial consume el 57.9 por ciento del total: enfocar la gestion de grandes clientes.
 - 50 facturas marcadas con consumo atipico: auditar medidores de esos clientes.
 
-## 12. Limitaciones
+## 12. Requisito adicional (grupo de cuatro integrantes)
+
+Por ser un grupo de cuatro personas se implementa el requisito adicional del enunciado.
+
+- Alertas en tiempo real por umbral: el servicio alertas (alertas/alertas_consumer.py) consume el
+  stream de lecturas de medidores desde Kafka y evalua cada lectura contra umbrales (voltaje bajo,
+  sobreconsumo por segmento y posible fraude). Al cruzar un umbral dispara una notificacion simulada
+  en consola y en alertas/registro_alertas.log, con severidad y detalle.
+- Retencion y anonimizacion automatizada: el job seguridad/retencion_anonimizacion.py aplica la
+  politica de retencion del lake (raw 30 dias, curated 365, rejected 90) y anonimiza los datos
+  personales del cliente (elimina nombre y numero de servicio, generaliza la direccion y sustituye el
+  id por un seudonimo SHA-256 con sal aleatoria no almacenada, por lo que es irreversible). El
+  conjunto anonimizado se guarda en la tabla cliente_anonimizado y se exporta a curated. Se automatiza
+  con el DAG de Airflow retencion_anonimizacion, programado a diario.
+
+## 13. Limitaciones
 
 - Las perdidas por zona se aproximan con el conteo de averias; falta una medicion directa de kWh
   registrado contra facturado.
 - El analisis de picos de demanda por hora depende de la ventana de streaming capturada; una ventana
   corta reduce la cantidad de horas observadas.
-- Los umbrales de consumo atipico son estadisticos (percentil 99) sobre el periodo cargado.
+- Los umbrales de consumo atipico son estadisticos (percentil 99) sobre el periodo cargado, y los
+  umbrales de las alertas son valores fijos configurables.
 - El entorno es de escala local (un nodo por motor); un despliegue productivo requeriria replicacion
   y particionado adicionales.

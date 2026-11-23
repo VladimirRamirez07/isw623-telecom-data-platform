@@ -2,7 +2,9 @@
 
 Proyecto final del curso ISW-623 Base de Datos Avanzadas, Universidad Tecnica Nacional, Sede San Carlos.
 Plataforma de datos de extremo a extremo: ingesta de cuatro fuentes heterogeneas, data lake, calidad,
-data warehouse dimensional, cubo OLAP, dashboard de decisiones, seguridad y normativa.
+data warehouse dimensional, cubo OLAP, tres tableros de decision, seguridad y normativa. Por ser un
+grupo de cuatro integrantes incluye ademas el requisito adicional: alertas en tiempo real por umbral
+con notificacion simulada y una politica de retencion y anonimizacion automatizada de datos personales.
 
 ## Grupo 10
 
@@ -14,7 +16,7 @@ data warehouse dimensional, cubo OLAP, dashboard de decisiones, seguridad y norm
 ## Caso
 
 Distribuidora de telecomunicaciones con clientes, medidores inteligentes, tarifas y facturacion.
-Preguntas de decision que responde el dashboard:
+Preguntas de decision que responden los tableros:
 - Cuando ocurren los picos de demanda.
 - Que zonas tienen perdidas anomalas.
 - Que clientes tienen consumo atipico.
@@ -37,8 +39,21 @@ Ver docs/arquitectura.drawio (diagrama de arquitectura) y docs/modelo_estrella.d
 | Calidad | reglas, curated en Parquet, rejected | Python (pandas, pyarrow) |
 | Data warehouse | esquema estrella | PostgreSQL (telecom_dw) |
 | Cubo OLAP | CUBE / ROLLUP, vistas materializadas | PostgreSQL |
-| Orquestacion | carga del DW y refresco del cubo | Apache Airflow |
-| BI | dashboard y decisiones | Metabase |
+| Orquestacion | carga del DW, refresco del cubo, retencion y anonimizacion | Apache Airflow |
+| BI | tres tableros de decision (17 graficos) | Metabase |
+| Alertas | alertas en tiempo real por umbral (notificacion simulada) | Python (consumidor de Kafka) |
+| Gobernanza | retencion del lake y anonimizacion de datos personales | Python (PostgreSQL + MinIO) |
+
+## Requisito adicional (grupo de cuatro integrantes)
+
+- Alertas en tiempo real por umbral: el servicio `alertas` consume el stream de lecturas de medidores
+  desde Kafka y, cuando una lectura cruza un umbral (voltaje bajo, sobreconsumo por segmento o posible
+  fraude), dispara una notificacion simulada en consola y en el registro `alertas/registro_alertas.log`.
+- Retencion y anonimizacion automatizada: el job `seguridad/retencion_anonimizacion.py` aplica la
+  politica de retencion del data lake (raw 30 dias, curated 365 dias, rejected 90 dias) y anonimiza los
+  datos personales del cliente (elimina nombre y numero de servicio, generaliza la direccion y sustituye
+  el id por un seudonimo SHA-256 con sal aleatoria no almacenada). Se automatiza con el DAG de Airflow
+  `retencion_anonimizacion`, programado a diario.
 
 ## Requisitos
 
@@ -48,7 +63,7 @@ Ver docs/arquitectura.drawio (diagrama de arquitectura) y docs/modelo_estrella.d
 ## Puesta en marcha desde cero
 
 Los pasos usan perfiles de Compose: los servicios permanentes se levantan con `up`, y los trabajos
-puntuales (generar, ingesta, calidad, DW, cubo, dashboard) se corren con `--profile setup` o
+puntuales (generar, ingesta, calidad, DW, cubo, tableros) se corren con `--profile setup` o
 `--profile tools`. Tiempos aproximados en la primera ejecucion (incluyen descarga de imagenes).
 
 ```bash
@@ -74,7 +89,7 @@ docker compose --profile setup run --rm cubo-build
 Get-Content seguridad/seguridad.sql    | docker exec -i telecom-postgres psql -U telecom -d telecom_origen
 Get-Content seguridad/seguridad_dw.sql | docker exec -i telecom-postgres psql -U telecom -d telecom_dw
 
-# 8. Configurar el dashboard de Metabase             (~30 s, Metabase debe haber iniciado)
+# 8. Configurar los tres tableros de Metabase        (~30 s, Metabase debe haber iniciado)
 docker compose --profile setup run --rm metabase-setup
 ```
 
@@ -86,8 +101,27 @@ docker exec telecom-airflow airflow dags unpause pipeline_dw_telecom
 docker exec telecom-airflow airflow dags trigger pipeline_dw_telecom
 ```
 
+### Requisito adicional
+
+```bash
+# Alertas en tiempo real por umbral (escucha el stream ~45 s y resume)
+docker compose --profile tools run --rm alertas
+
+# Retencion del lake + anonimizacion de datos personales (job puntual)
+docker compose --profile tools run --rm retencion
+```
+
+La retencion y la anonimizacion tambien quedan automatizadas con el DAG de Airflow
+`retencion_anonimizacion`, programado a diario:
+
+```bash
+docker exec telecom-airflow airflow dags unpause retencion_anonimizacion
+docker exec telecom-airflow airflow dags trigger retencion_anonimizacion
+```
+
 Utilitarios (perfil tools): `lake-ls` (resumen del lake), `lake-peek` (ver un objeto),
-`lake-purge` (vaciar un bucket), `medir-sgbd` (mediciones de desempeno), `backup` (respaldo con checksum).
+`lake-purge` (vaciar un bucket), `medir-sgbd` (mediciones de desempeno), `backup` (respaldo con checksum),
+`alertas` (alertas en tiempo real), `retencion` (retencion y anonimizacion).
 
 ## Servicios e interfaces
 
@@ -100,6 +134,9 @@ Utilitarios (perfil tools): `lake-ls` (resumen del lake), `lake-peek` (ver un ob
 | Mongo Express | http://localhost:8081 | - |
 | Airflow | http://localhost:8088 | admin / (ver nota) |
 | Metabase | http://localhost:3000 | admin@telecom.cr / GrupoDiez2026! |
+
+En Metabase hay tres tableros: "Dashboard Telecom - Grupo 10" (decisiones),
+"Dashboard Operaciones y Demanda - Grupo 10" y "Dashboard Clientes y Facturacion - Grupo 10".
 
 Nota Airflow: la clave de admin se obtiene con
 `docker exec telecom-airflow cat /opt/airflow/standalone_admin_password.txt`
@@ -114,18 +151,20 @@ puerto 5432, usuario `telecom`, clave `telecom123`, bases `telecom_origen` (fuen
 - nifi: constructor del flujo de NiFi por API y diagnostico
 - calidad: reglas de calidad, job de calidad y reporte
 - dw: DDL y carga del data warehouse estrella
-- airflow/dags: DAG de orquestacion
+- airflow/dags: DAGs de orquestacion (pipeline del DW y retencion/anonimizacion)
 - cubo: SQL del cubo OLAP (CUBE/ROLLUP) y constructor
-- dashboard: (dashboard en Metabase, configurado por API)
-- metabase: constructor del dashboard por API
-- seguridad: roles, enmascarado, respaldo con checksum, clasificacion y normativa (Ley 8968)
+- metabase: constructor de los tres tableros por API
+- alertas: servicio de alertas en tiempo real por umbral (consumidor de Kafka)
+- seguridad: roles, enmascarado, respaldo con checksum, retencion y anonimizacion, clasificacion y normativa (Ley 8968)
 - seleccion_sgbd: matriz de seleccion y mediciones de desempeno
 - scripts: utilitarios del data lake
-- docs: diagramas, hoja de decisiones, informe
+- docs: diagramas, hoja de decisiones, informe (docx) y capturas
 
 ## Reproducibilidad
 
 - Los datos se regeneran con el paso 1 (deterministas por la semilla del grupo); no se versionan.
-- El flujo de NiFi, el DW, el cubo y el dashboard se construyen por codigo/API, de forma idempotente
+- El flujo de NiFi, el DW, el cubo y los tableros se construyen por codigo/API, de forma idempotente
   (se pueden reconstruir sin estado previo).
+- Las alertas y el job de retencion/anonimizacion se corren por Compose (perfil tools) y el job tambien
+  se automatiza por Airflow.
 - El driver JDBC de PostgreSQL para NiFi esta incluido en docker/nifi/drivers.
