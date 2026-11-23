@@ -133,6 +133,51 @@ services:
     restart: on-failure
 
 
+  # -------------------- Alertas en tiempo real por umbral (requisito adicional a) --------------------
+  # Uso: docker compose --profile tools run --rm alertas
+  alertas:
+    image: python:3.11-slim
+    container_name: telecom-alertas
+    profiles: ["tools"]
+    working_dir: /app
+    environment:
+      KAFKA_BOOTSTRAP: "kafka:9092"
+      KAFKA_TOPIC: "lecturas-medidores"
+      UMBRAL_VOLTAJE_MIN: "110"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ./alertas:/app
+    command: >
+      bash -c "pip install --no-cache-dir -r requirements.txt &&
+               python alertas_consumer.py --duracion 45"
+    depends_on:
+      - kafka
+
+  # -------------------- Retencion y anonimizacion automatizada (requisito adicional b) --------------------
+  # Uso: docker compose --profile tools run --rm retencion
+  retencion:
+    image: python:3.11-slim
+    container_name: telecom-retencion
+    profiles: ["tools"]
+    working_dir: /work
+    environment:
+      PGHOST: "postgres"
+      PGUSER: "${POSTGRES_USER}"
+      PGPASSWORD: "${POSTGRES_PASSWORD}"
+      PGSRCDB: "telecom_origen"
+      MINIO_ENDPOINT: "minio:9000"
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ./seguridad:/work
+    command: >
+      bash -c "pip install --no-cache-dir -r requirements_retencion.txt &&
+               python retencion_anonimizacion.py"
+    depends_on:
+      - postgres
+      - minio
+
   # -------------------- Inicializacion de buckets del data lake --------------------
   createbuckets:
     image: python:3.11-slim
@@ -349,6 +394,7 @@ services:
       - ./airflow/dags:/opt/airflow/dags
       - ./dw:/opt/airflow/proyecto/dw
       - ./cubo:/opt/airflow/proyecto/cubo
+      - ./seguridad:/opt/airflow/proyecto/seguridad
     command: standalone
     depends_on:
       - postgres

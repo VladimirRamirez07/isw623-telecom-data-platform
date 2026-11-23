@@ -27,3 +27,4 @@ calidad/reporte_calidad.txt
 
 # Respaldos generados
 seguridad/backups/
+alertas/registro_alertas.log
